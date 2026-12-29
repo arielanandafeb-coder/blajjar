@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Pesawat Senja</title>
+<style>
+html,body{margin:0;height:100%;background:#14213d;overflow:hidden}
+canvas{display:block;margin:auto;width:100%;height:100%;object-fit:contain;touch-action:none}
+</style>
+</head>
+<body>
+<canvas id="c" width="400" height="700" aria-label="Game pesawat"></canvas>
+<script>
+const c=document.getElementById('c'),x=c.getContext('2d'),W=400,H=700;
+const awan=Array.from({length:14},()=>({x:Math.random()*W,y:Math.random()*H,r:15+Math.random()*30}));
+let p,peluru,musuh,skor,nyawa,waktu,jeda,kebal,mode='mulai',tombol={},target=null,terbaik=0,lalu=0;
+try{terbaik=+localStorage.getItem('terbaik')||0}catch(e){}
+
+function mulai(){
+  p={x:W/2,y:H-90};peluru=[];musuh=[];
+  skor=0;nyawa=3;waktu=0;jeda=0;kebal=0;target=null;mode='main';
+}
+
+function pesawat(px,py,warna,arah){
+  x.save();x.translate(px,py);x.scale(1,arah);x.fillStyle=warna;
+  x.beginPath();
+  [[0,-26],[6,-8],[26,8],[6,6],[5,16],[12,23],[-12,23],[-5,16],[-6,6],[-26,8],[-6,-8]]
+    .forEach(([a,b],i)=>i?x.lineTo(a,b):x.moveTo(a,b));
+  x.fill();x.restore();
+}
+
+function update(dt){
+  awan.forEach(a=>{a.y+=a.r*dt;if(a.y>H+a.r){a.y=-a.r;a.x=Math.random()*W}});
+  if(mode!=='main')return;
+  waktu+=dt;kebal-=dt;jeda-=dt;
+  const v=320*dt;
+  if(tombol.ArrowLeft||tombol.a)p.x-=v;
+  if(tombol.ArrowRight||tombol.d)p.x+=v;
+  if(tombol.ArrowUp||tombol.w)p.y-=v;
+  if(tombol.ArrowDown||tombol.s)p.y+=v;
+  if(target){p.x+=(target.x-p.x)*Math.min(1,dt*14);p.y+=(target.y-p.y)*Math.min(1,dt*14)}
+  p.x=Math.max(26,Math.min(W-26,p.x));p.y=Math.max(30,Math.min(H-26,p.y));
+  if(jeda<=0){peluru.push({x:p.x,y:p.y-28});jeda=.2}
+  if(Math.random()<dt*(1+waktu/25))
+    musuh.push({x:30+Math.random()*(W-60),y:-30,v:100+Math.random()*80+waktu*2});
+  peluru.forEach(b=>b.y-=520*dt);
+  musuh.forEach(m=>{
+    m.y+=m.v*dt;
+    peluru.forEach(b=>{
+      if(!m.mati&&!b.mati&&Math.abs(b.x-m.x)<22&&Math.abs(b.y-m.y)<22){m.mati=b.mati=true;skor+=10}
+    });
+    if(!m.mati&&kebal<=0&&Math.hypot(m.x-p.x,m.y-p.y)<34){m.mati=true;nyawa--;kebal=1.5}
+  });
+  peluru=peluru.filter(b=>!b.mati&&b.y>-10);
+  musuh=musuh.filter(m=>!m.mati&&m.y<H+30);
+  if(nyawa<=0){
+    mode='kalah';jeda=.8;
+    terbaik=Math.max(terbaik,skor);
+    try{localStorage.setItem('terbaik',terbaik)}catch(e){}
+  }
+}
+
+function teks(t,y,u,w='#fff'){
+  x.fillStyle=w;x.font=`bold ${u}px system-ui,sans-serif`;x.textAlign='center';x.fillText(t,W/2,y);
+}
+
+function gambar(){
+  const g=x.createLinearGradient(0,0,0,H);
+  g.addColorStop(0,'#14213d');g.addColorStop(1,'#e07a5f');
+  x.fillStyle=g;x.fillRect(0,0,W,H);
+  x.fillStyle='rgba(255,255,255,.12)';
+  awan.forEach(a=>{x.beginPath();x.arc(a.x,a.y,a.r,0,7);x.fill()});
+  if(mode==='mulai'){
+    teks('Pesawat Senja',260,42);
+    pesawat(W/2,360,'#ffd166',1);
+    teks('Ketuk atau tekan Spasi untuk mulai',460,18);
+    teks('Geser jari atau tombol panah untuk bergerak',490,15);
+    return;
+  }
+  x.fillStyle='#ffd166';peluru.forEach(b=>x.fillRect(b.x-2,b.y-8,4,14));
+  musuh.forEach(m=>pesawat(m.x,m.y,'#c1121f',-1));
+  if(kebal<=0||Math.floor(kebal*10)%2)pesawat(p.x,p.y,'#ffd166',1);
+  teks(`Skor ${skor}    Nyawa ${Math.max(0,nyawa)}`,34,20);
+  if(mode==='kalah'){
+    teks('Pesawat jatuh',300,36);
+    teks(`Skor ${skor}, terbaik ${terbaik}`,345,20);
+    teks('Ketuk atau tekan Spasi untuk main lagi',400,17);
+  }
+}
+
+function posisi(e){
+  const r=c.getBoundingClientRect(),s=Math.min(r.width/W,r.height/H);
+  return{x:(e.clientX-r.left-(r.width-W*s)/2)/s,y:(e.clientY-r.top-(r.height-H*s)/2)/s-50};
+}
+function coba(){if(mode==='mulai'||(mode==='kalah'&&jeda<=0))mulai()}
+c.addEventListener('pointerdown',e=>{coba();target=posisi(e);c.setPointerCapture(e.pointerId)});
+c.addEventListener('pointermove',e=>{if(target)target=posisi(e)});
+c.addEventListener('pointerup',()=>target=null);
+c.addEventListener('pointercancel',()=>target=null);
+addEventListener('keydown',e=>{
+  if(e.key===' '||e.key.startsWith('Arrow'))e.preventDefault();
+  if(e.key===' '||e.key==='Enter')coba();
+  tombol[e.key.length>1?e.key:e.key.toLowerCase()]=true;
+});
+addEventListener('keyup',e=>tombol[e.key.length>1?e.key:e.key.toLowerCase()]=false);
+
+function loop(t){
+  const dt=Math.min(.033,(t-lalu)/1000);lalu=t;
+  if(mode==='kalah')jeda-=dt;
+  update(dt);gambar();requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
